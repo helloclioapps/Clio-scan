@@ -422,6 +422,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun phoneIp(): String? = link.phoneIp()
+    fun trace(): List<String> = link.trace.toList()
+    fun openTestPage() {
+        val m = link.mac ?: return
+        val host = m.lastHost ?: m.hosts.firstOrNull() ?: return
+        intents.tryEmit(Intent(Intent.ACTION_VIEW, Uri.parse("http://$host:${m.port}/")))
+    }
 
     fun resetPairState() { if (pairState.value !is PairState.Working) pairState.value = PairState.Idle }
 

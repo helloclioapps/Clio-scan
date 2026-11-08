@@ -161,38 +161,68 @@ class MacLink(private val context: Context) {
         return m.name
     }
 
+    /** Step-by-step record of the last connection attempt, shown on the pairing screen. */
+    val trace = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private var t0 = 0L
+    private fun note(msg: String) { trace += "+${(System.currentTimeMillis() - t0) / 100 / 10.0}s  $msg" }
+
+    /** The Wi-Fi network, so requests go over Wi-Fi even when the phone prefers mobile data ("dual-channel" modes). */
+    private fun wifiNetwork(): android.net.Network? = try {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        (listOfNotNull(cm.activeNetwork) + cm.allNetworks.toList())
+            .firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+    } catch (_: Exception) { null }
+
     private suspend fun request(
         m: PairedMac, header: JSONObject, files: List<File>, onProgress: ((Float) -> Unit)?, onStep: (String) -> Unit,
     ): String = withContext(Dispatchers.IO) {
-        onStep("Looking for ${m.name} on this network…")
-        val candidates = LinkedHashSet<Pair<String, Int>>()
-        discover(m.macId)?.let { candidates += it }
-        m.lastHost?.let { candidates += it to m.port }
-        m.hosts.forEach { candidates += it to m.port }
-        if (candidates.isEmpty()) throw SendError("The QR code didn't contain your Mac's address. Make sure the Mac is connected to Wi-Fi, then pair again.")
+        trace.clear(); t0 = System.currentTimeMillis()
+        val ip = phoneIp()
+        val wifi = wifiNetwork()
+        note("phone ${ip ?: "no IPv4"} · Wi-Fi ${if (wifi != null) "found" else "NOT found"} · Mac ${m.name} ${m.hosts} port ${m.port}")
         val failures = mutableListOf<String>()
-        var kinds = mutableSetOf<String>()
-        for ((host, port) in candidates) {
+        val kinds = mutableSetOf<String>()
+        val tried = LinkedHashSet<Pair<String, Int>>()
+
+        suspend fun attempt(host: String, port: Int): Boolean {
+            if (!tried.add(host to port)) return false
             onStep("Connecting to $host:$port…")
-            try {
-                post(m, host, port, header, files, onProgress)
-                return@withContext host
+            note("connect $host:$port")
+            return try {
+                post(m, host, port, header, files, onProgress, wifi)
+                note("OK from $host:$port")
+                true
             } catch (e: SendError) {
+                note("Mac answered: ${e.message}")
                 throw e
             } catch (e: Exception) {
                 val kind = classify(e)
+                note("failed: $kind")
                 kinds += kind
                 failures += "$host:$port — $kind"
+                false
             }
         }
-        val ip = phoneIp()
-        val sameNet = ip != null && candidates.any { sameSubnet(it.first, ip) }
+
+        // 1) addresses from the QR code / last success (fast), 2) Bonjour discovery if those fail
+        val known = listOfNotNull(m.lastHost) + m.hosts
+        for (h in known) if (attempt(h, m.port)) return@withContext h
+        onStep("Looking for ${m.name} on this network…")
+        note("bonjour discovery")
+        val found = try { discover(m.macId) } catch (e: Exception) { note("bonjour error: ${e.message}"); null }
+        note("bonjour result: ${found ?: "nothing"}")
+        if (found != null && attempt(found.first, found.second)) return@withContext found.first
+        if (tried.isEmpty()) throw SendError("The QR code didn't contain your Mac's address. Make sure the Mac is connected to Wi-Fi, then pair again.")
+
+        val first = tried.first()
+        val sameNet = ip != null && tried.any { sameSubnet(it.first, ip) }
         val advice = when {
-            ip == null -> "This phone doesn't seem to be on Wi-Fi. Connect it to the same Wi-Fi as the Mac."
-            !sameNet -> "This phone ($ip) is on a different network than the Mac (${candidates.first().first}). Connect both to the same Wi-Fi — not a guest network."
+            ip == null || wifi == null -> "This phone doesn't seem to be on Wi-Fi. Connect it to the same Wi-Fi as the Mac."
+            !sameNet -> "This phone ($ip) is on a different network than the Mac (${first.first}). Connect both to the same Wi-Fi — not a guest network."
             "refused" in kinds -> "The Mac refused the connection: CLIO PDF isn't listening. Open CLIO PDF on the Mac, keep the pairing window open and try again."
-            else -> "The Mac didn't answer. Usually the Mac's firewall is blocking CLIO PDF: open System Settings › Network › Firewall › Options and allow incoming connections for CLIO PDF. " +
-                "To check the network, open http://${candidates.first().first}:${candidates.first().second} in Chrome on this phone."
+            else -> "The Mac didn't answer. Turn off \"dual-channel\" / \"Wi-Fi + mobile data\" acceleration on the phone if it's on, and check the Mac's firewall. " +
+                "To test the network, open http://${first.first}:${first.second} in Chrome on this phone."
         }
         throw SendError("Can't reach ${m.name}.\n\n$advice\n\nTried: ${failures.joinToString("; ")}" + (ip?.let { "\nThis phone: $it" } ?: ""))
     }
@@ -212,7 +242,7 @@ class MacLink(private val context: Context) {
         return x.size == 4 && y.size == 4 && x[0] == y[0] && x[1] == y[1] && x[2] == y[2]
     }
 
-    private fun post(m: PairedMac, host: String, port: Int, header: JSONObject, files: List<File>, onProgress: ((Float) -> Unit)?) {
+    private fun post(m: PairedMac, host: String, port: Int, header: JSONObject, files: List<File>, onProgress: ((Float) -> Unit)?, net: android.net.Network?) {
         val headerBytes = header.toString().toByteArray(Charsets.UTF_8)
         val total = files.sumOf { it.length() }
         val plainLen = 4L + headerBytes.size + total
@@ -223,11 +253,13 @@ class MacLink(private val context: Context) {
 
         val path = if (files.isEmpty()) "hello" else "upload"
         val h = if (host.contains(':')) "[$host]" else host
-        val conn = URL("http://$h:$port/v1/$path").openConnection() as HttpURLConnection
+        val url = URL("http://$h:$port/v1/$path")
+        val conn = (net?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
         try {
             conn.requestMethod = "POST"
-            conn.connectTimeout = 4000
-            conn.readTimeout = 120_000
+            conn.connectTimeout = 5000
+            conn.readTimeout = if (files.isEmpty()) 10_000 else 120_000
+            conn.useCaches = false
             conn.doOutput = true
             conn.setFixedLengthStreamingMode(plainLen + 16)
             conn.setRequestProperty("Content-Type", "application/octet-stream")

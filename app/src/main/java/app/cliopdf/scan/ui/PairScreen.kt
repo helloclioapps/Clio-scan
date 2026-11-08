@@ -120,7 +120,12 @@ fun PairScreen(vm: AppViewModel, actions: Actions, snackbar: SnackbarHostState, 
                             }
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
+                    TraceBox(vm.trace(), actions)
+                    if (mac != null) {
+                        TextButton(onClick = { vm.openTestPage() }) { Text("Open the Mac's test page in Chrome") }
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (mac != null) {
                             Button(onClick = { vm.confirmPairing() }, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp),
@@ -186,6 +191,22 @@ fun PairScreen(vm: AppViewModel, actions: Actions, snackbar: SnackbarHostState, 
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TraceBox(lines: List<String>, actions: Actions) {
+    if (lines.isEmpty()) return
+    val text = lines.joinToString("\n")
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Clio.Panel2).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Connection details", style = MaterialTheme.typography.labelLarge, color = Clio.Text2, modifier = Modifier.weight(1f))
+            TextButton(onClick = { actions.copy(text) }) { Text("Copy") }
+        }
+        SelectionContainer {
+            Text(text, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                color = Clio.Muted)
         }
     }
 }
