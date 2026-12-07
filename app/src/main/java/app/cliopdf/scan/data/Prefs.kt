@@ -56,13 +56,13 @@ class Prefs(context: Context) {
 }
 
 fun jpegQuality(q: String) = when (q) {
-    "high" -> 92
-    "small" -> 68
-    else -> 82
+    "high" -> 94
+    "small" -> 75
+    else -> 88
 }
 
 fun maxImageSide(q: String) = when (q) {
-    "high" -> 3300
-    "small" -> 1700
-    else -> 2400
+    "high" -> 4000
+    "small" -> 2000
+    else -> 3000
 }

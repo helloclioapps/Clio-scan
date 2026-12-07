@@ -19,6 +19,7 @@ import com.tom_roush.pdfbox.pdmodel.PDResources
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDFont
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray
 import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
@@ -26,8 +27,11 @@ import com.tom_roush.pdfbox.pdmodel.graphics.state.RenderingMode
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.util.Matrix
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.IdentityHashMap
+import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -36,6 +40,7 @@ typealias Progress = (done: Int, total: Int, label: String) -> Unit
 object PdfOps {
     private const val A4_W = 595.28f
     private const val A4_LONG = 841.89f
+    private const val BW_MAX_SIDE = 3300
 
     // ------------------------------------------------------------------ images -> PDF
 
@@ -56,8 +61,9 @@ object PdfOps {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 val orientation = exifOrientation(bytes)
                 val isJpeg = bytes.size > 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()
-                val canPass = passthroughJpeg && isJpeg && orientation == ExifInterface.ORIENTATION_NORMAL &&
-                    max(bounds.outWidth, bounds.outHeight) <= maxSide * 1.15
+                // Scanner JPEGs are embedded byte-for-byte whatever their size: decoding and re-encoding
+                // them only loses detail (a second round of JPEG compression on top of ML Kit's).
+                val canPass = passthroughJpeg && isJpeg && orientation == ExifInterface.ORIENTATION_NORMAL
 
                 var ocrBitmap: Bitmap? = null
                 val image: PDImageXObject
@@ -68,10 +74,12 @@ object PdfOps {
                     iw = bounds.outWidth; ih = bounds.outHeight
                     if (ocr) ocrBitmap = decodeBytes(bytes, 2600)
                 } else {
-                    val raw = decodeBytes(bytes, maxSide) ?: throw IllegalStateException("A page could not be decoded.")
+                    // 1-bit pages are stored losslessly and stay small, so they can keep more resolution.
+                    val side = if (look == "bw") max(maxSide, BW_MAX_SIDE) else maxSide
+                    val raw = decodeBytes(bytes, side) ?: throw IllegalStateException("A page could not be decoded.")
                     if (look != "original") progress(i, uris.size, "Cleaning up page ${i + 1}")
                     val bmp = Enhance.apply(raw, look).also { if (it !== raw) raw.recycle() }
-                    image = JPEGFactory.createFromImage(doc, bmp, quality / 100f)
+                    image = if (look == "bw") bilevelImage(doc, bmp) else JPEGFactory.createFromImage(doc, bmp, quality / 100f)
                     iw = bmp.width; ih = bmp.height
                     ocrBitmap = if (ocr) bmp else { bmp.recycle(); null }
                 }
@@ -97,6 +105,31 @@ object PdfOps {
             doc.save(out)
             return doc.numberOfPages
         }
+    }
+
+    /**
+     * Stores a black & white page as a 1-bit, Flate-compressed image. JPEG smears halos around sharp
+     * black-on-white edges; 1-bit is exact and usually smaller.
+     */
+    private fun bilevelImage(doc: PDDocument, bmp: Bitmap): PDImageXObject {
+        val w = bmp.width
+        val h = bmp.height
+        val rowBytes = (w + 7) / 8
+        val row = IntArray(w)
+        val bits = ByteArray(rowBytes)
+        val buf = ByteArrayOutputStream(rowBytes * h / 8)
+        DeflaterOutputStream(buf, Deflater(Deflater.BEST_COMPRESSION)).use { z ->
+            for (y in 0 until h) {
+                bmp.getPixels(row, 0, w, 0, y, w, 1)
+                bits.fill(0)
+                for (x in 0 until w) {
+                    // DeviceGray 1-bit: 1 = white, 0 = black
+                    if ((row[x] and 0xFF) >= 128) bits[x shr 3] = (bits[x shr 3].toInt() or (0x80 ushr (x and 7))).toByte()
+                }
+                z.write(bits)
+            }
+        }
+        return PDImageXObject(doc, ByteArrayInputStream(buf.toByteArray()), COSName.FLATE_DECODE, w, h, 1, PDDeviceGray.INSTANCE)
     }
 
     private fun exifOrientation(bytes: ByteArray): Int = try {
@@ -284,9 +317,10 @@ object PdfOps {
     /** Re-encodes photos and scans inside the PDF. Returns false when nothing could be made smaller. */
     fun compress(src: File, out: File, level: String, progress: Progress): Boolean {
         val (maxSide, q) = when (level) {
-            "low" -> 2400 to 0.85f
-            "high" -> 1250 to 0.5f
-            else -> 1700 to 0.68f
+            // Long side in pixels on an A4 page: 3000 ≈ 250 dpi, 2400 ≈ 200 dpi, 1800 ≈ 150 dpi.
+            "low" -> 3000 to 0.88f
+            "high" -> 1800 to 0.7f
+            else -> 2400 to 0.8f
         }
         PDDocument.load(src).use { doc ->
             val done = IdentityHashMap<COSStream, PDImageXObject>()
