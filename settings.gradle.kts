@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "CLIO Scan"
+rootProject.name = "Mondoyot Scan"
 include(":app")

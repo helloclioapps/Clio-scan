@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <application
-        android:name=".ClioApp"
+        android:name=".MondoyotApp"
         android:allowBackup="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -18,7 +18,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:largeHeap="true"
         android:supportsRtl="true"
-        android:theme="@style/Theme.ClioScan">
+        android:theme="@style/Theme.MondoyotScan">
 
         <activity
             android:name=".MainActivity"
@@ -29,7 +29,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- "Share to CLIO Scan" from other apps -->
+            <!-- "Share to Mondoyot Scan" from other apps -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

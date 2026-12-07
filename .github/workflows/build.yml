@@ -26,23 +26,23 @@ jobs:
 
       - name: Prepare signing key
         env:
-          KEYSTORE_B64: ${{ secrets.CLIO_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.CLIO_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.CLIO_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.CLIO_KEY_PASSWORD }}
+          KEYSTORE_B64: ${{ secrets.MONDOYOT_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MONDOYOT_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MONDOYOT_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.MONDOYOT_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "CLIO_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-            echo "CLIO_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "CLIO_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "CLIO_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            echo "MONDOYOT_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+            echo "MONDOYOT_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "MONDOYOT_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "MONDOYOT_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            # Releases must be signed with the real key, or phones refuse to install them as updates.
+            echo "::error::Signing secrets MONDOYOT_KEYSTORE_B64 / _PASSWORD / MONDOYOT_KEY_ALIAS / _PASSWORD are not set."
+            exit 1
           else
-            # Key kept in this private repository so every build can update the previous one.
-            echo "CLIO_KEYSTORE=$GITHUB_WORKSPACE/signing/clio-scan-release.jks" >> "$GITHUB_ENV"
-            echo "CLIO_KEYSTORE_PASSWORD=clio-scan-2026" >> "$GITHUB_ENV"
-            echo "CLIO_KEY_ALIAS=clio-scan" >> "$GITHUB_ENV"
-            echo "CLIO_KEY_PASSWORD=clio-scan-2026" >> "$GITHUB_ENV"
+            echo "::warning::No signing secrets: this test build is signed with a throwaway debug key."
           fi
 
       - name: Build
@@ -53,12 +53,12 @@ jobs:
           V=$(grep '^name=' version.properties | cut -d= -f2)
           echo "APP_VERSION=$V" >> "$GITHUB_ENV"
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/CLIO-Scan-$V.apk"
+          cp app/build/outputs/apk/release/app-release.apk "out/Mondoyot-Scan-$V.apk"
           ls -la out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CLIO-Scan-APK
+          name: Mondoyot-Scan-APK
           path: out/*.apk
           if-no-files-found: error
 
@@ -69,10 +69,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.APP_VERSION }}
-          name: CLIO Scan ${{ env.APP_VERSION }}
+          name: Mondoyot Scan ${{ env.APP_VERSION }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           files: out/*.apk
           body: |
-            Download **CLIO-Scan-${{ env.APP_VERSION }}.apk** below on your Android phone and open it to install.
+            Download **Mondoyot-Scan-${{ env.APP_VERSION }}.apk** below on your Android phone and open it to install.
             (Allow "Install unknown apps" for your browser or Files app when Android asks.)

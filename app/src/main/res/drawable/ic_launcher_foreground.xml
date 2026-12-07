@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Temporary Mondoyot Scan mark: a page under a red scan beam, in the Mondoyot PDF style. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="1.12" android:scaleY="1.12" android:pivotX="54" android:pivotY="55">
+        <!-- red scan beam behind the page -->
+        <path android:fillColor="#E53935" android:strokeColor="#1A1A1A" android:strokeWidth="2"
+            android:pathData="M30,48.5 H78 V53.5 H30 Z" />
+        <!-- page -->
+        <path android:fillColor="#FFFFFF" android:strokeColor="#1A1A1A" android:strokeWidth="2.6" android:strokeLineJoin="round"
+            android:pathData="M40,30 L60,30 L71,41 L71,77 Q71,80 68,80 L40,80 Q37,80 37,77 L37,33 Q37,30 40,30 Z" />
+        <path android:fillColor="#FFE08A" android:strokeColor="#1A1A1A" android:strokeWidth="2.6" android:strokeLineJoin="round"
+            android:pathData="M60,30 L60,41 L71,41 Z" />
+        <!-- text lines -->
+        <path android:strokeColor="#E53935" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M42.5,39 H53" />
+        <path android:strokeColor="#9AA0A6" android:strokeWidth="2.6" android:strokeLineCap="round"
+            android:pathData="M42.5,61 H65.5 M42.5,67 H65.5 M42.5,73 H57" />
+        <!-- scan beam across the page -->
+        <path android:fillColor="#E53935" android:pathData="M38.3,49.8 H69.7 V52.2 H38.3 Z" />
+    </group>
+</vector>

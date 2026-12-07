@@ -9,11 +9,11 @@ plugins {
 val versionProps = Properties().apply { load(rootProject.file("version.properties").inputStream()) }
 
 android {
-    namespace = "app.cliopdf.scan"
+    namespace = "app.mondoyot.scan"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.cliopdf.scan"
+        applicationId = "app.mondoyot.scan"
         minSdk = 26
         targetSdk = 35
         versionCode = versionProps.getProperty("code").toInt()
@@ -24,12 +24,12 @@ android {
 
     signingConfigs {
         create("release") {
-            val ks = System.getenv("CLIO_KEYSTORE")
+            val ks = System.getenv("MONDOYOT_KEYSTORE")
             if (ks != null && file(ks).exists()) {
                 storeFile = file(ks)
-                storePassword = System.getenv("CLIO_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("CLIO_KEY_ALIAS")
-                keyPassword = System.getenv("CLIO_KEY_PASSWORD")
+                storePassword = System.getenv("MONDOYOT_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MONDOYOT_KEY_ALIAS")
+                keyPassword = System.getenv("MONDOYOT_KEY_PASSWORD")
             }
         }
     }
